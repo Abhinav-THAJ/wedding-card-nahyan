@@ -4,28 +4,44 @@
   /* ---- music: replace assets/song.mp3 to change it ---- */
   const LEVEL = .6, song = new Audio();
   song.loop = true; song.preload = 'none'; song.src = sound.dataset.src;
-  let wanted = false, fading;
+  // plays from the start and carries on across both pages, until the guest taps mute
+  const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
+  let resume = +store.get('at') || 0;
+  song.addEventListener('loadedmetadata', () => { if (resume) { song.currentTime = resume; resume = 0; } });
+  const TAPS = ['click', 'touchend', 'pointerup', 'keydown'];
+  let muted = store.get('muted') === '1', fading;
   const label = on => sound.setAttribute('aria-pressed', on);
-  const fade = (to, ms, then) => {
-    clearInterval(fading); const from = song.volume, t0 = performance.now();
+  const fadeIn = () => {
+    clearInterval(fading); const t0 = performance.now();
     fading = setInterval(() => {
-      const k = Math.min(1, (performance.now() - t0) / ms); song.volume = from + (to - from) * k;
-      if (k === 1) { clearInterval(fading); if (then) then(); }
+      const k = Math.min(1, (performance.now() - t0) / 1500); song.volume = LEVEL * k;
+      if (k === 1) clearInterval(fading);
     }, 50);
   };
-  const start = () => {
-    wanted = true; label(true); song.volume = 0;
-    song.play().then(() => fade(LEVEL, 1500)).catch(() => { wanted = false; label(false); });
+  const play = () => {
+    if (muted || document.hidden || !song.paused) return;
+    song.volume = 0;
+    song.play().then(() => { if (muted) return song.pause(); label(true); listen(false); fadeIn(); })
+      .catch(() => { if (!muted && song.paused) { label(false); listen(true); } });
   };
-  const stop = () => { wanted = false; label(false); fade(0, 300, () => song.pause()); };
-  sound.addEventListener('click', () => wanted ? stop() : start());
-  document.addEventListener('visibilitychange', () => { if (wanted) document.hidden ? song.pause() : song.play().catch(() => {}); });
+  // browsers may refuse sound before the first tap: then the first tap anywhere starts it
+  const firstTap = e => { if (!(e.target.closest && e.target.closest('.sound'))) play(); };
+  const listen = on => TAPS.forEach(n => on ? addEventListener(n, firstTap) : removeEventListener(n, firstTap));
+  const mute = () => { muted = true; store.set('muted', '1'); clearInterval(fading); song.pause(); label(false); listen(false); };
+  sound.addEventListener('click', () => {
+    if (!song.paused) return mute();
+    muted = false; store.set('muted', '0'); play();
+  });
+  document.addEventListener('visibilitychange', () => document.hidden ? song.pause() : play());
+  addEventListener('pagehide', () => { store.set('at', resume || song.currentTime); song.pause(); });
+  addEventListener('pageshow', e => { if (e.persisted) { muted = store.get('muted') === '1'; song.currentTime = +store.get('at') || 0; label(false); play(); } });
+  play();
 
   /* ---- calendar: Apple devices take the .ics file, others open Google Calendar ---- */
   if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) document.querySelectorAll('[data-ics]').forEach(a => { a.href = a.dataset.ics; a.removeAttribute('target'); });
 
   addEventListener('load', () => setTimeout(() => {
-    if (!(navigator.connection && navigator.connection.saveData)) { song.preload = 'auto'; if (!wanted) song.load(); }
+    if (!(navigator.connection && navigator.connection.saveData)) { song.preload = 'auto'; }
     if (gate) document.querySelector('.court img').decode().catch(() => {});
   }, 300));
 
@@ -62,7 +78,7 @@
   if (location.hash === '#open') { ready(); history.replaceState(null, '', location.pathname); return; }
   gate.addEventListener('click', () => {
     if (body.classList.contains('opening')) return;
-    start();
+    play();
     const court = document.querySelector('.court img');
     Promise.race([court.decode().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(() => {
       scrollTo(0, 0);
