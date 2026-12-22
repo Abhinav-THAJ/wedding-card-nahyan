@@ -1,0 +1,13 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Arham and Hameeda//Wedding//EN
+BEGIN:VEVENT
+UID:nikah-arham-hameeda-2027
+DTSTAMP:20261223T000000Z
+DTSTART:20270117T060000Z
+DTEND:20270117T090000Z
+SUMMARY:Nikkah of Hameeda and Arham
+LOCATION:Royal Convention Centre\, Near MES College\, Marampally
+URL:https://maps.app.goo.gl/mUoKckwsrzeQtDU4A
+END:VEVENT
+END:VCALENDAR
